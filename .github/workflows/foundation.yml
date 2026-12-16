@@ -31,3 +31,5 @@ jobs:
             test -s "$file"
           done
           git show --format= --check HEAD
+      - name: Verify Model Services qualification contract
+        run: node --test qualification/model-services.test.mjs
