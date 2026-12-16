@@ -138,3 +138,34 @@ export function projectMeasuredTokens(workload, usage) {
   if (workload === "embedding") return { embeddingTokens: tokenCount(totals.prompt_tokens) };
   return null;
 }
+
+const usageReferences = [
+  "workId", "requestId", "terminalReceiptId", "servingReceiptId", "servingRelease",
+  "modelId", "modelRevision", "runtimeDigest", "artifactDigest",
+];
+
+/**
+ * Join an authenticated terminal usage observation to the host's original Work
+ * selection and accepted serving receipt. This internal projection has no write
+ * effect. The host verifies the issuer and binds each read to current authority.
+ */
+export function projectAttributedModelUsage(selection, observation) {
+  if (observation?.state !== "terminal" || !nonempty(observation.usageReceiptId) ||
+      !sameScope(selection?.scope, observation.scope)) return null;
+
+  const approved = portfolio.find(model => model.id === selection.modelId);
+  if (!approved?.runtimeDigest || approved.revision !== selection.modelRevision ||
+      approved.runtimeDigest !== selection.runtimeDigest ||
+      typeof selection.artifactDigest !== "string" || !digestPattern.test(selection.artifactDigest) ||
+      !usageReferences.every(field => nonempty(selection[field]) && selection[field] === observation[field])) return null;
+  const workCoordinates = ["workVersion", "workAttempt"];
+  if (!workCoordinates.every(field => Number.isSafeInteger(selection[field]) && selection[field] > 0 &&
+      selection[field] === observation[field])) return null;
+
+  return {
+    scope: Object.fromEntries(scopeFields.map(field => [field, selection.scope[field]])),
+    ...Object.fromEntries([...usageReferences, ...workCoordinates].map(field => [field, selection[field]])),
+    usageReceiptId: observation.usageReceiptId,
+    tokens: projectMeasuredTokens(approved.workload, observation.usage),
+  };
+}

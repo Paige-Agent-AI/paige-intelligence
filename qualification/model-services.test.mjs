@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { readModelDiscovery, projectMeasuredTokens } from "./model-services.mjs";
+import { readModelDiscovery, projectMeasuredTokens, projectAttributedModelUsage } from "./model-services.mjs";
 
 const scope = {
   organization: "fixture-organization",
@@ -129,4 +129,68 @@ test("token units project native measured counters without treating missing or i
     basis: "historical-trace", prompt_tokens: 124, completion_tokens: 3,
   }), { textInputTokens: null, textOutputTokens: null });
   assert.equal(projectMeasuredTokens("comparison", null), null);
+});
+
+test("native text usage projects against the exact original terminal Work and serving receipts", () => {
+  const selection = {
+    scope, workId: "fixture-work", workVersion: 2, workAttempt: 1, requestId: "fixture-request",
+    terminalReceiptId: "fixture-terminal", servingReceiptId: "fixture-serving", servingRelease: serving.servingRevision,
+    modelId: serving.modelId, modelRevision: serving.modelRevision, runtimeDigest: serving.runtimeDigest,
+    artifactDigest: serving.artifactDigest,
+  };
+  const observation = {
+    ...selection, state: "terminal", usageReceiptId: "fixture-usage",
+    usage: { basis: "qualified-runtime-total", prompt_tokens: 327, completion_tokens: 0 },
+    rawPayload: "fixture-private",
+  };
+  const projected = projectAttributedModelUsage(selection, observation);
+  assert.deepEqual(projected.tokens, { textInputTokens: 327, textOutputTokens: 0 });
+  assert.equal(projected.usageReceiptId, "fixture-usage");
+  assert.equal(projected.servingReceiptId, selection.servingReceiptId);
+  assert.equal("rawPayload" in projected, false);
+  assert.equal("cost" in projected, false);
+  assert.deepEqual(projectAttributedModelUsage(selection, observation), projected);
+});
+
+test("a terminal usage record cannot be joined to a substituted scope, request, receipt, or artifact", () => {
+  const selection = {
+    scope, workId: "fixture-work", workVersion: 2, workAttempt: 1, requestId: "fixture-request",
+    terminalReceiptId: "fixture-terminal", servingReceiptId: "fixture-serving", servingRelease: serving.servingRevision,
+    modelId: serving.modelId, modelRevision: serving.modelRevision, runtimeDigest: serving.runtimeDigest,
+    artifactDigest: serving.artifactDigest,
+  };
+  const observation = { ...selection, state: "terminal", usageReceiptId: "fixture-usage" };
+  for (const delta of [
+    { scope: { ...scope, project: "different-project" } }, { workId: "different-work" },
+    { workVersion: 3 }, { workAttempt: 2 }, { requestId: "different-request" },
+    { terminalReceiptId: "different-terminal" }, { servingReceiptId: "different-serving" },
+    { servingRelease: "different-release" }, { modelRevision: "different-revision" },
+    { runtimeDigest: "sha256:" + "1".repeat(64) }, { artifactDigest: "sha256:" + "b".repeat(64) },
+    { usageReceiptId: "" }, { state: "pending" },
+  ]) {
+    assert.equal(projectAttributedModelUsage(selection, { ...observation, ...delta }), null);
+  }
+  assert.equal(projectAttributedModelUsage(null, observation), null);
+  assert.equal(projectAttributedModelUsage(selection, null), null);
+  const malformed = { ...selection, workAttempt: 0 };
+  assert.equal(projectAttributedModelUsage(malformed, { ...observation, workAttempt: 0 }), null);
+});
+
+test("embedding joins retain native input totals and leave unverified totals unknown", () => {
+  const selection = {
+    scope, workId: "fixture-work", workVersion: 2, workAttempt: 1, requestId: "fixture-request",
+    terminalReceiptId: "fixture-terminal", servingReceiptId: "fixture-serving", servingRelease: serving.servingRevision,
+    modelId: "Qwen/Qwen3-Embedding-0.6B", modelRevision: "97b0c614be4d77ee51c0cef4e5f07c00f9eb65b3",
+    runtimeDigest: "sha256:dea45f2894045c6679a26d2327944311ca89bc06e6f4eecfd160937ce63e1896",
+    artifactDigest: serving.artifactDigest,
+  };
+  const observation = { ...selection, state: "terminal", usageReceiptId: "fixture-usage" };
+  assert.deepEqual(projectAttributedModelUsage(selection, observation).tokens, { embeddingTokens: null });
+  assert.deepEqual(projectAttributedModelUsage(selection, {
+    ...observation, usage: { basis: "qualified-runtime-total", prompt_tokens: 10, completion_tokens: 40 },
+  }).tokens, { embeddingTokens: 10 });
+  const comparison = {
+    ...selection, modelId: "Qwen/Qwen3.5-9B", modelRevision: "c202236235762e1c871ad0ccb60c8ee5ba337b9a",
+  };
+  assert.equal(projectAttributedModelUsage(comparison, { ...observation, ...comparison }), null);
 });
