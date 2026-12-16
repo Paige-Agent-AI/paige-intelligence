@@ -53,6 +53,11 @@ function appliesToModel(observation, model, scope) {
     ["serving", "unavailable", "unknown"].includes(observation.state);
 }
 
+function qualification(decision) {
+  if (decision === true) return "qualified";
+  return decision === false ? "unqualified" : "unverified";
+}
+
 function readAvailability(model, observations, scope, now) {
   const state = {
     availability: "unknown",
@@ -79,11 +84,14 @@ function readAvailability(model, observations, scope, now) {
     availability = modelQualified === true && runtimeQualified === true && serviceRightsQualified === true
       ? "available" : "withheld";
   }
+  let serviceRights = "conditional";
+  if (serviceRightsQualified === true) serviceRights = "qualified";
+  if (serviceRightsQualified === false) serviceRights = "withheld";
   return {
     availability,
-    modelQualification: modelQualified === true ? "qualified" : "unverified",
-    runtimeQualification: runtimeQualified === true ? "qualified" : "unverified",
-    serviceRights: serviceRightsQualified === true ? "qualified" : "conditional",
+    modelQualification: qualification(modelQualified),
+    runtimeQualification: qualification(runtimeQualified),
+    serviceRights,
     observedAt: observation.observedAt,
   };
 }
@@ -93,7 +101,8 @@ function readAvailability(model, observations, scope, now) {
  * The host must derive the caller and establish current authority through
  * disclosure. An Accounts catalog grant alone carries no model permission.
  */
-export function readModelDiscovery({ caller, authorization, observations, now } = {}) {
+export function readModelDiscovery(input) {
+  const { caller, authorization, observations, now } = input ?? {};
   const authorized = Number.isSafeInteger(now) && nonempty(caller?.subject) &&
     authorization?.subject === caller.subject && sameScope(caller.scope, authorization.scope) &&
     authorization.operation === discoveryOperation && authorization.state === "allow" &&

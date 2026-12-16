@@ -71,9 +71,13 @@ test("current observation distinguishes unavailable from unknown without inferri
   assert.equal(read(allowed, [{ ...serving, state: "unknown" }]).models[0].availability, "unknown");
   assert.equal(read(allowed, [{ ...serving, runtimeQualified: false }]).models[0].availability, "withheld");
   assert.equal(read(allowed, [{ ...serving, serviceRightsQualified: false }]).models[0].availability, "withheld");
+  assert.equal(read(allowed, [{ ...serving, runtimeQualified: false }]).models[0].runtimeQualification, "unqualified");
+  assert.equal(read(allowed, [{ ...serving, serviceRightsQualified: false }]).models[0].serviceRights, "withheld");
+  assert.equal(read(allowed, [{ ...serving, serviceRightsQualified: null }]).models[0].serviceRights, "conditional");
 });
 
 test("no summary is disclosed after expiry, withdrawal, subject drift, or an unrelated entitlement", () => {
+  assert.deepEqual(readModelDiscovery(null).models, []);
   for (const decision of [
     null,
     { ...allowed, expiresAt: "2026-12-16T12:00:00.000Z" },
