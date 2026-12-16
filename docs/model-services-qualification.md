@@ -25,6 +25,8 @@ The pure token projector receives the normalized native counter names `prompt_to
 
 `projectAttributedModelUsage(selection, observation)` is the internal join for a single original model request. A Work attempt can contain several requests. The selection comes from original Work and the accepted Fabric serving receipt, and the observation comes from the authenticated metering source. Both carry the registered scope, Work ID/version/attempt, request ID, terminal and serving receipt IDs, serving revision, exact model revision, runtime and artifact digest. The observation also carries its own usage receipt ID, terminal state and native usage. The host verifies issuer and effective read authority through disclosure. The source returns null for an invalid join, preserves unknown counts on a valid join with incomplete measurements and repeats the same projection on readback. Original Work and Operations retain duplicate prevention and settlement authority. The internal attribution record stays out of customer discovery.
 
+Native Work versions are canonical positive decimal strings within the signed PostgreSQL bigint range. The join preserves this representation in comparisons and output. It accepts an older Fabric numeric version only when that value is a positive safe integer and can be normalized to decimal text without loss.
+
 This contract has no pricing or billing fields. Inference is measured independently of Automation and Agent Execution subscription allowances. Publishing conditional rates requires qualified serving economics and the recorded release authority. Prepaid balances and advanced reasoning remain inactive under their recorded gates.
 
 Run the controlled examples with `node --test qualification/model-services.test.mjs`.

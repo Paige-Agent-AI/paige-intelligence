@@ -144,6 +144,12 @@ const usageReferences = [
   "modelId", "modelRevision", "runtimeDigest", "artifactDigest",
 ];
 
+function canonicalWorkVersion(value) {
+  if (Number.isSafeInteger(value) && value > 0) return String(value);
+  if (!nonempty(value) || !/^[1-9][0-9]{0,18}$/.test(value)) return null;
+  return BigInt(value) <= 9223372036854775807n ? value : null;
+}
+
 /**
  * Join an authenticated terminal usage observation to the host's original Work
  * selection and accepted serving receipt. This internal projection has no write
@@ -158,13 +164,16 @@ export function projectAttributedModelUsage(selection, observation) {
       approved.runtimeDigest !== selection.runtimeDigest ||
       typeof selection.artifactDigest !== "string" || !digestPattern.test(selection.artifactDigest) ||
       !usageReferences.every(field => nonempty(selection[field]) && selection[field] === observation[field])) return null;
-  const workCoordinates = ["workVersion", "workAttempt"];
-  if (!workCoordinates.every(field => Number.isSafeInteger(selection[field]) && selection[field] > 0 &&
-      selection[field] === observation[field])) return null;
+  const workVersion = canonicalWorkVersion(selection.workVersion);
+  const { workAttempt } = selection;
+  if (workVersion === null || workVersion !== canonicalWorkVersion(observation.workVersion) ||
+      !Number.isSafeInteger(workAttempt) || workAttempt < 1 || workAttempt !== observation.workAttempt) return null;
 
   return {
     scope: Object.fromEntries(scopeFields.map(field => [field, selection.scope[field]])),
-    ...Object.fromEntries([...usageReferences, ...workCoordinates].map(field => [field, selection[field]])),
+    ...Object.fromEntries(usageReferences.map(field => [field, selection[field]])),
+    workVersion,
+    workAttempt,
     usageReceiptId: observation.usageReceiptId,
     tokens: projectMeasuredTokens(approved.workload, observation.usage),
   };

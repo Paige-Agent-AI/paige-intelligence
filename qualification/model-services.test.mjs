@@ -146,10 +146,39 @@ test("native text usage projects against the exact original terminal Work and se
   const projected = projectAttributedModelUsage(selection, observation);
   assert.deepEqual(projected.tokens, { textInputTokens: 327, textOutputTokens: 0 });
   assert.equal(projected.usageReceiptId, "fixture-usage");
+  assert.equal(projected.workVersion, "2");
   assert.equal(projected.servingReceiptId, selection.servingReceiptId);
   assert.equal("rawPayload" in projected, false);
   assert.equal("cost" in projected, false);
   assert.deepEqual(projectAttributedModelUsage(selection, observation), projected);
+});
+
+test("Work versions round-trip as canonical decimal text without collapsing adjacent bigint identities", () => {
+  const binding = {
+    scope, workId: "fixture-work", workAttempt: 1, requestId: "fixture-request",
+    terminalReceiptId: "fixture-terminal", servingReceiptId: "fixture-serving", servingRelease: serving.servingRevision,
+    modelId: serving.modelId, modelRevision: serving.modelRevision, runtimeDigest: serving.runtimeDigest,
+    artifactDigest: serving.artifactDigest,
+  };
+  const terminal = {
+    ...binding, state: "terminal", usageReceiptId: "fixture-usage",
+    usage: { basis: "qualified-runtime-total", completion_tokens: 0 },
+  };
+  for (const workVersion of ["42", "9007199254740992", "9007199254740993", "9223372036854775807"]) {
+    const selection = { ...binding, workVersion };
+    const observation = { ...terminal, workVersion };
+    const projected = projectAttributedModelUsage(selection, observation);
+    assert.equal(projected?.workVersion, workVersion);
+    assert.deepEqual(projected.tokens, { textInputTokens: null, textOutputTokens: 0 });
+    assert.equal(projectAttributedModelUsage(selection, { ...observation, requestId: "other-request" }), null);
+  }
+
+  const selection = { ...binding, workVersion: "9007199254740993" };
+  assert.equal(projectAttributedModelUsage(selection, { ...terminal, workVersion: "9007199254740992" }), null);
+  for (const workVersion of [0, "0", "042", "42.0", "42\n", "1e2", "-1", "9223372036854775808", 2 ** 53]) {
+    assert.equal(projectAttributedModelUsage({ ...binding, workVersion }, { ...terminal, workVersion }), null);
+  }
+  assert.equal(projectAttributedModelUsage({ ...binding, workVersion: 42 }, { ...terminal, workVersion: "42" })?.workVersion, "42");
 });
 
 test("a terminal usage record cannot be joined to a substituted scope, request, receipt, or artifact", () => {
