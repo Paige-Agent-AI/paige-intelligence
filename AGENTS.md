@@ -8,6 +8,8 @@ Before execution, each specialist plans their scope, dependencies, checks and ev
 
 This direction supersedes solo delivery, optional delegation and routine dependence on outside reviewers. Limits on parallel work apply to unrelated outcomes. Existing access, spending, protected review, signing, testing and release requirements remain in force.
 
+**PAIGE product requirement.** Apply this operating model to PAIGE itself. When a customer delegates an outcome, PAIGE must assign a capable lead, coordinate its specialists and independent reviewer internally, and return one verified result in the original conversation. If a capability or permission is missing, identify the gap and preserve progress without asking the customer to manage separate agents.
+
 ## Startup and continuity
 
 PAIGE contributors use the current internal Owner charter, engineering startup standard, architecture framework and authorized assignment records. Obtain access through the assigned PAIGE maintainer.
